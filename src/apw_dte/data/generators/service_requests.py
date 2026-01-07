@@ -190,7 +190,8 @@ class ServiceRequestGenerator:
         categories = list(probs.keys())
         probabilities = list(probs.values())
 
-        return self.rng.choice(categories, p=probabilities)
+        # Return the actual enum, not a numpy string
+        return categories[self.rng.choice(len(categories), p=probabilities)]
 
     def _sample_location(self) -> Tuple[float, float]:
         """Sample location (clustered or random)."""

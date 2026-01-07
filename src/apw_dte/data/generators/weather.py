@@ -59,4 +59,5 @@ class WeatherGenerator:
         conditions = list(probs.keys())
         probabilities = list(probs.values())
 
-        return self.rng.choice(conditions, p=probabilities)
+        # Return the actual enum, not a numpy string
+        return conditions[self.rng.choice(len(conditions), p=probabilities)]
