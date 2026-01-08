@@ -50,7 +50,8 @@ class FeatureEngineer:
                                           'actual_completion_time', 'status',
                                           'assigned_crew_id', 'priority_score',
                                           'estimated_duration', 'category',
-                                          'weather_conditions', 'neighborhood']]
+                                          'weather_conditions', 'neighborhood',
+                                          'date', 'synthetic_duration']]
 
         return features_df
 
