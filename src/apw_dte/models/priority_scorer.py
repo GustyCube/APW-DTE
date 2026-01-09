@@ -38,6 +38,7 @@ class PriorityScorer(BaseMLModel):
             feature_fraction=0.8,
             bagging_fraction=0.8,
             bagging_freq=5,
+            class_weight='balanced',
             random_state=random_state,
             verbose=-1
         )

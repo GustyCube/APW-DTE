@@ -202,6 +202,13 @@ class FeatureEngineer:
                 df.get('category_pothole', 0) * df.get('weather_snow', 0)
             )
 
+        # Pothole + Winter months
+        if 'category_pothole' in df.columns:
+            df['is_winter'] = df['month'].isin([12, 1, 2]).astype(int)
+            df['pothole_winter_interaction'] = (
+                df.get('category_pothole', 0) * df['is_winter']
+            )
+
         # Traffic signal + Rush hour
         if 'category_traffic_signal' in df.columns:
             df['traffic_signal_rush_interaction'] = (
@@ -210,10 +217,26 @@ class FeatureEngineer:
 
         # Streetlight + Night time (after 6 PM or before 7 AM)
         if 'category_streetlight' in df.columns:
-            df['is_night'] = ((df['hour'] < 7) | (df['hour'] >= 18)).astype(int)
+            df['is_night'] = ((df['hour'] < 7) | (df['hour'] >= 19)).astype(int)
             df['streetlight_night_interaction'] = (
                 df.get('category_streetlight', 0) * df['is_night']
             )
+
+        # Traffic signal + Night
+        if 'category_traffic_signal' in df.columns:
+            df['traffic_signal_night_interaction'] = (
+                df.get('category_traffic_signal', 0) * df.get('is_night', 0)
+            )
+
+        # Severe weather interaction
+        if 'weather_severe' in df.columns:
+            df['severe_weather_any'] = df.get('weather_severe', 0)
+
+        # Escalation rate × weather severity
+        df['escalation_weather_interaction'] = (
+            df['historical_escalation_rate'] *
+            (df.get('weather_severe', 0) * 2 + df.get('weather_rain', 0) + df.get('weather_snow', 0))
+        )
 
         return df
 

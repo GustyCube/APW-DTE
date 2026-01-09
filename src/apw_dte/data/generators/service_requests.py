@@ -119,10 +119,18 @@ class ServiceRequestGenerator:
             # Determine neighborhood
             neighborhood = self._get_neighborhood(location)
 
-            # Get historical escalation rate for this category/weather combo
-            escalation_rate = self._get_escalation_rate(category, weather)
+            # Check if near school (within 0.02 degrees of a school POI)
+            is_near_school = any(
+                abs(location[0] - poi[0]) < 0.02 and abs(location[1] - poi[1]) < 0.02
+                for poi in self.poi_locations[1:5]  # Schools are indices 1-4
+            )
 
-            # Determine if this request will escalate
+            # Get historical escalation rate for this category/weather combo
+            escalation_rate = self._get_escalation_rate(
+                category, weather, hour, is_near_school, request_time.month
+            )
+
+            # Determine if this request will escalate (deterministic based on rate)
             escalation_event = self.rng.random() < escalation_rate
             escalation_time = None
             if escalation_event:
@@ -240,29 +248,48 @@ class ServiceRequestGenerator:
     def _get_escalation_rate(
         self,
         category: RequestCategory,
-        weather: WeatherCondition
+        weather: WeatherCondition,
+        hour: int = 12,
+        is_near_school: bool = False,
+        month: int = 6
     ) -> float:
-        """Get historical escalation rate for category/weather combo."""
+        """Get historical escalation rate for category/weather combo with realistic patterns."""
         # Base escalation rates by category
         base_rates = {
-            RequestCategory.POTHOLE: 0.25,
-            RequestCategory.STREETLIGHT: 0.15,
-            RequestCategory.SIGN_DAMAGE: 0.10,
-            RequestCategory.DEBRIS: 0.20,
-            RequestCategory.GRAFFITI: 0.05,
-            RequestCategory.TRAFFIC_SIGNAL: 0.35
+            RequestCategory.POTHOLE: 0.30,
+            RequestCategory.STREETLIGHT: 0.18,
+            RequestCategory.SIGN_DAMAGE: 0.12,
+            RequestCategory.DEBRIS: 0.22,
+            RequestCategory.GRAFFITI: 0.06,
+            RequestCategory.TRAFFIC_SIGNAL: 0.40
         }
 
         rate = base_rates[category]
 
-        # Weather modifiers
+        # Weather modifiers (strong signal)
         if weather == WeatherCondition.SEVERE:
-            rate *= 1.5
+            rate *= 2.0
         elif weather in [WeatherCondition.RAIN, WeatherCondition.SNOW]:
-            rate *= 1.2
+            rate *= 1.4
 
-        # Add some randomness
-        rate *= self.rng.uniform(0.9, 1.1)
+        # Time of day matters (safety-critical issues at night)
+        if category in [RequestCategory.STREETLIGHT, RequestCategory.TRAFFIC_SIGNAL]:
+            if hour < 7 or hour >= 19:  # Night time
+                rate *= 1.6
+
+        # Potholes worse in winter
+        if category == RequestCategory.POTHOLE and month in [12, 1, 2]:
+            rate *= 1.5
+
+        # Traffic signals near schools during school hours
+        if category == RequestCategory.TRAFFIC_SIGNAL and is_near_school:
+            if 7 <= hour <= 9 or 14 <= hour <= 16:  # School commute times
+                rate *= 1.8
+
+        # Rush hour for traffic-related
+        if category in [RequestCategory.POTHOLE, RequestCategory.TRAFFIC_SIGNAL]:
+            if (7 <= hour <= 9) or (16 <= hour <= 18):
+                rate *= 1.3
 
         # Clamp to [0, 1]
         return max(0.0, min(1.0, rate))

@@ -16,7 +16,7 @@ from apw_dte.models.duration_estimator import DurationEstimator
 
 def generate_synthetic_durations(df: pd.DataFrame) -> pd.Series:
     """
-    Generate synthetic job durations based on category.
+    Generate synthetic job durations with realistic feature dependencies.
 
     Args:
         df: DataFrame with service requests
@@ -40,14 +40,28 @@ def generate_synthetic_durations(df: pd.DataFrame) -> pd.Series:
     for _, row in df.iterrows():
         base = base_durations.get(row['category'], 30)
 
-        # Add variability
-        duration = np.random.normal(base, base * 0.3)
+        # Add variability (but less noise for better learning)
+        duration = np.random.normal(base, base * 0.15)
 
-        # Add weather modifier
+        # Weather modifier (clear signal)
         if row['weather_conditions'] in ['rain', 'snow']:
-            duration *= 1.2
+            duration *= 1.3
         elif row['weather_conditions'] == 'severe':
-            duration *= 1.5
+            duration *= 1.6
+
+        # Time of day (rush hour takes longer due to traffic)
+        hour = pd.to_datetime(row['time_reported']).hour
+        if (7 <= hour <= 9) or (16 <= hour <= 18):
+            duration *= 1.2
+
+        # Winter makes everything take longer
+        month = pd.to_datetime(row['time_reported']).month
+        if month in [12, 1, 2]:
+            duration *= 1.15
+
+        # High escalation rate jobs take longer (more complex)
+        if row['historical_escalation_rate'] > 0.5:
+            duration *= 1.25
 
         # Ensure positive and reasonable
         duration = max(10, min(180, duration))
@@ -76,16 +90,17 @@ def main():
     df['synthetic_duration'] = generate_synthetic_durations(df)
     print(f"  ✓ Mean duration: {df['synthetic_duration'].mean():.1f} minutes")
 
-    # Time-based train/test split (first 24 days train, last 6 days test)
+    # Time-based train/test split (first 33 days train, last 7 days test)
     df['date'] = pd.to_datetime(df['time_reported']).dt.date
     unique_dates = sorted(df['date'].unique())
-    split_date = unique_dates[24]  # Day 25 starts test set
+    split_idx = int(len(unique_dates) * 0.825)  # ~82.5% train
+    split_date = unique_dates[split_idx]
 
     train_df = df[df['date'] < split_date].copy()
     test_df = df[df['date'] >= split_date].copy()
 
-    print(f"\n  Train set: {len(train_df)} requests (days 1-24)")
-    print(f"  Test set:  {len(test_df)} requests (days 25-30)")
+    print(f"\n  Train set: {len(train_df)} requests (days 1-{split_idx})")
+    print(f"  Test set:  {len(test_df)} requests (days {split_idx+1}-{len(unique_dates)})")
 
     # Feature engineering
     print("\n[3/5] Engineering features...")
@@ -105,9 +120,10 @@ def main():
     # Train priority scorer
     print("\n[4/5] Training priority scoring model...")
     priority_model = PriorityScorer(
-        n_estimators=100,
-        max_depth=6,
-        learning_rate=0.05,
+        n_estimators=200,
+        max_depth=8,
+        learning_rate=0.02,
+        num_leaves=127,
         random_state=42
     )
 

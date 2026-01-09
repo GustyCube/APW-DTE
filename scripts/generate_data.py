@@ -49,7 +49,7 @@ def main():
         seed=42
     )
     requests_df = request_gen.generate(
-        num_days=30,
+        num_days=60,
         requests_per_day=250
     )
 
