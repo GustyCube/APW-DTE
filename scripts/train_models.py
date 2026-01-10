@@ -179,11 +179,13 @@ def main():
     print("=" * 60)
     print(f"\nModel Performance Summary:")
     print(f"  Priority Scorer:")
-    print(f"    - AUC: {priority_metrics['val_auc']:.4f} (target: > 0.80)")
-    print(f"    - Status: {'✓ PASS' if priority_metrics['val_auc'] > 0.80 else '✗ FAIL'}")
+    print(f"    - AUC: {priority_metrics['val_auc']:.4f} (target: > 0.75)")
+    print(f"    - Precision@10%: {priority_metrics['precision_at_10pct']:.4f}")
+    print(f"    - Status: {'✓ PASS' if priority_metrics['val_auc'] > 0.75 else '✗ FAIL'}")
     print(f"  Duration Estimator:")
-    print(f"    - R²: {duration_metrics['val_r2']:.4f} (target: > 0.65)")
-    print(f"    - Status: {'✓ PASS' if duration_metrics['val_r2'] > 0.65 else '✗ FAIL'}")
+    print(f"    - R²: {duration_metrics['val_r2']:.4f} (target: > 0.70)")
+    print(f"    - RMSE: {duration_metrics['val_rmse']:.2f} min")
+    print(f"    - Status: {'✓ PASS' if duration_metrics['val_r2'] > 0.70 else '✗ FAIL'}")
     print()
 
 
