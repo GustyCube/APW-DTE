@@ -68,10 +68,13 @@ class ORToolsDispatcher:
         time_matrix = self._build_time_matrix(locations, current_time)
 
         # Create routing model
+        # For multi-vehicle VRP, each vehicle starts at its own depot
+        depot_indices = [i for i in range(len(crews))]
         manager = pywrapcp.RoutingIndexManager(
             len(locations),
             len(crews),
-            [i for i in range(len(crews))]  # Depot indices (crew starting locations)
+            depot_indices,  # Start locations
+            depot_indices   # End locations (return to same depot)
         )
         routing = pywrapcp.RoutingModel(manager)
 
@@ -88,10 +91,10 @@ class ORToolsDispatcher:
         shift_duration_minutes = 8 * 60  # 8-hour shifts
         routing.AddDimension(
             transit_callback_index,
-            slack_max=30,  # Max waiting time
-            capacity=shift_duration_minutes,
-            fix_start_cumul_to_zero=True,
-            dimension_name='Time'
+            30,  # Max waiting time (slack_max)
+            shift_duration_minutes,  # Max capacity
+            True,  # fix_start_cumul_to_zero
+            'Time'  # dimension_name
         )
         time_dimension = routing.GetDimensionOrDie('Time')
 
@@ -226,8 +229,8 @@ class ORToolsDispatcher:
             if not allowed_vehicles:
                 allowed_vehicles = list(range(len(crews)))
 
-            # Set allowed vehicles for this node
-            routing.SetAllowedVehiclesForIndex(allowed_vehicles, index)
+            # Set allowed vehicles for this node - needs to be a list of ints
+            routing.VehicleVar(index).SetValues(allowed_vehicles)
 
     def _add_priority_penalties(
         self,
