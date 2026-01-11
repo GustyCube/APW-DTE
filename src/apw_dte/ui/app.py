@@ -1,0 +1,309 @@
+"""Streamlit dashboard for APW-DTE dispatch system."""
+
+import streamlit as st
+import pandas as pd
+import networkx as nx
+import joblib
+from pathlib import Path
+from datetime import datetime, time, timedelta
+import sys
+
+# Add src to path
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+
+from apw_dte.data.schemas import ServiceRequest, Crew, Skill
+from apw_dte.simulation.engine import run_comparative_simulation
+from apw_dte.simulation.baseline import FIFODispatcher, PriorityDispatcher, NearestDispatcher
+from apw_dte.simulation.metrics import print_comparison_report, compare_dispatchers
+from apw_dte.optimization.dispatcher import ORToolsDispatcher
+
+
+@st.cache_data
+def load_data():
+    """Load all data files."""
+    base_dir = Path(__file__).parent.parent.parent.parent
+    data_dir = base_dir / "data" / "raw"
+    models_dir = base_dir / "data" / "models"
+
+    # Load road network
+    road_network = nx.read_graphml(data_dir / "road_network.graphml")
+
+    # Load crews
+    crews_df = pd.read_parquet(data_dir / "crews.parquet")
+    crews = []
+    for _, row in crews_df.iterrows():
+        crew = Crew(
+            crew_id=row['crew_id'],
+            skills=set(Skill[s.upper()] for s in row['skills']),
+            equipment=set(row['equipment']),
+            shift_start=datetime.strptime(row['shift_start'], '%H:%M:%S').time(),
+            shift_end=datetime.strptime(row['shift_end'], '%H:%M:%S').time(),
+            current_location=tuple(row['current_location'])
+        )
+        crews.append(crew)
+
+    # Load requests
+    requests_df = pd.read_parquet(data_dir / "service_requests.parquet")
+    all_requests = []
+    for _, row in requests_df.iterrows():
+        request = ServiceRequest(
+            request_id=row['request_id'],
+            category=row['category'],
+            latitude=row['latitude'],
+            longitude=row['longitude'],
+            time_reported=row['time_reported'],
+            neighborhood=row['neighborhood'],
+            historical_escalation_rate=row['historical_escalation_rate'],
+            weather_conditions=row['weather_conditions'],
+            escalation_event=row['escalation_event']
+        )
+        all_requests.append(request)
+
+    # Load ML models
+    try:
+        priority_scorer = joblib.load(models_dir / "priority_scorer.joblib")
+        duration_estimator = joblib.load(models_dir / "duration_estimator.joblib")
+        feature_engineer = joblib.load(models_dir / "feature_engineer.joblib")
+        ml_models = {
+            'priority_scorer': priority_scorer,
+            'duration_estimator': duration_estimator,
+            'feature_engineer': feature_engineer
+        }
+    except FileNotFoundError:
+        ml_models = None
+
+    return road_network, crews, all_requests, ml_models, requests_df
+
+
+def main():
+    """Main Streamlit app."""
+    st.set_page_config(
+        page_title="APW-DTE Dashboard",
+        page_icon="🚧",
+        layout="wide"
+    )
+
+    st.title("🚧 Adaptive Public Works Dispatch & Triage Engine")
+    st.markdown("Compare AI-powered dispatch optimization against baseline strategies")
+
+    # Load data
+    with st.spinner("Loading data..."):
+        road_network, crews, all_requests, ml_models, requests_df = load_data()
+
+    st.success(f"✓ Loaded {len(all_requests)} requests, {len(crews)} crews, road network with {road_network.number_of_nodes()} nodes")
+
+    # Sidebar configuration
+    st.sidebar.header("⚙️ Simulation Configuration")
+
+    # Date range selection
+    min_date = requests_df['time_reported'].min().date()
+    max_date = requests_df['time_reported'].max().date()
+
+    start_date = st.sidebar.date_input(
+        "Start Date",
+        value=min_date,
+        min_value=min_date,
+        max_value=max_date
+    )
+
+    num_days = st.sidebar.slider("Number of Days to Simulate", 1, 7, 3)
+
+    # Dispatcher selection
+    baseline_type = st.sidebar.selectbox(
+        "Baseline Dispatcher",
+        ["FIFO", "Priority-Based", "Nearest-Neighbor"]
+    )
+
+    # Run simulation button
+    if st.sidebar.button("🚀 Run Simulation", type="primary"):
+        # Set up simulation period
+        start_time = datetime.combine(start_date, time(6, 0))
+        end_time = start_time + timedelta(days=num_days)
+
+        # Filter requests
+        sim_requests = [
+            r for r in all_requests
+            if start_time <= r.time_reported < end_time
+        ]
+
+        st.info(f"Running simulation from {start_time} to {end_time} ({len(sim_requests)} requests)")
+
+        # Create dispatchers
+        if baseline_type == "FIFO":
+            baseline = FIFODispatcher(road_network=road_network)
+        elif baseline_type == "Priority-Based":
+            baseline = PriorityDispatcher(road_network=road_network)
+        else:
+            baseline = NearestDispatcher(road_network=road_network)
+
+        ai_dispatcher = ORToolsDispatcher(
+            road_network=road_network,
+            priority_weight=10.0,
+            search_time_limit=30
+        )
+
+        # Run simulation
+        with st.spinner("Running comparative simulation..."):
+            results = run_comparative_simulation(
+                dispatcher_baseline=baseline,
+                dispatcher_ai=ai_dispatcher,
+                requests=sim_requests,
+                crews=crews,
+                start_time=start_time,
+                end_time=end_time,
+                road_network=road_network,
+                ml_models=ml_models
+            )
+
+        # Store results in session state
+        st.session_state['results'] = results
+        st.session_state['baseline_type'] = baseline_type
+
+    # Display results if available
+    if 'results' in st.session_state:
+        results = st.session_state['results']
+        baseline_type = st.session_state['baseline_type']
+
+        st.header("📊 Simulation Results")
+
+        # Key metrics comparison
+        col1, col2, col3, col4 = st.columns(4)
+
+        baseline_metrics = results['baseline']
+        ai_metrics = results['ai']
+
+        with col1:
+            st.metric(
+                "Avg Wait Time (Baseline)",
+                f"{baseline_metrics.avg_wait_time:.1f} min",
+                delta=None
+            )
+            st.metric(
+                "Avg Wait Time (AI)",
+                f"{ai_metrics.avg_wait_time:.1f} min",
+                delta=f"{ai_metrics.avg_wait_time - baseline_metrics.avg_wait_time:.1f} min",
+                delta_color="inverse"
+            )
+
+        with col2:
+            st.metric(
+                "Completion Rate (Baseline)",
+                f"{baseline_metrics.completion_rate:.1%}",
+                delta=None
+            )
+            st.metric(
+                "Completion Rate (AI)",
+                f"{ai_metrics.completion_rate:.1%}",
+                delta=f"{ai_metrics.completion_rate - baseline_metrics.completion_rate:.1%}"
+            )
+
+        with col3:
+            st.metric(
+                "Avg Travel/Request (Baseline)",
+                f"{baseline_metrics.avg_travel_per_request:.1f} min",
+                delta=None
+            )
+            st.metric(
+                "Avg Travel/Request (AI)",
+                f"{ai_metrics.avg_travel_per_request:.1f} min",
+                delta=f"{ai_metrics.avg_travel_per_request - baseline_metrics.avg_travel_per_request:.1f} min",
+                delta_color="inverse"
+            )
+
+        with col4:
+            st.metric(
+                "Priority Adherence (Baseline)",
+                f"{baseline_metrics.priority_adherence:.1%}",
+                delta=None
+            )
+            st.metric(
+                "Priority Adherence (AI)",
+                f"{ai_metrics.priority_adherence:.1%}",
+                delta=f"{ai_metrics.priority_adherence - baseline_metrics.priority_adherence:.1%}"
+            )
+
+        # Detailed comparison
+        st.subheader("📈 Detailed Comparison")
+
+        comparison = compare_dispatchers(baseline_metrics, ai_metrics)
+
+        # Wait time analysis
+        if 'wait_time' in comparison:
+            st.write("**Wait Time Analysis**")
+            wt = comparison['wait_time']
+            col1, col2, col3 = st.columns(3)
+            col1.metric("Improvement", f"{wt['improvement_pct']:.1f}%")
+            col2.metric("Statistical Significance", f"p = {wt['p_value']:.4f}")
+            col3.metric("Significant?", "✓ Yes" if wt['significant'] else "✗ No")
+
+        # Distribution plots
+        st.subheader("📊 Wait Time Distributions")
+        col1, col2 = st.columns(2)
+
+        with col1:
+            st.write(f"**{baseline_type} Baseline**")
+            if baseline_metrics.wait_times:
+                df_baseline = pd.DataFrame({
+                    'Wait Time (min)': baseline_metrics.wait_times
+                })
+                st.bar_chart(df_baseline['Wait Time (min)'].value_counts().sort_index())
+
+        with col2:
+            st.write("**OR-Tools AI Optimizer**")
+            if ai_metrics.wait_times:
+                df_ai = pd.DataFrame({
+                    'Wait Time (min)': ai_metrics.wait_times
+                })
+                st.bar_chart(df_ai['Wait Time (min)'].value_counts().sort_index())
+
+        # Summary stats table
+        st.subheader("📋 Summary Statistics")
+        summary_df = pd.DataFrame({
+            'Metric': [
+                'Total Requests',
+                'Completed Requests',
+                'Completion Rate',
+                'Avg Wait Time (min)',
+                'Median Wait Time (min)',
+                'P95 Wait Time (min)',
+                'Total Travel Time (min)',
+                'Avg Travel per Request (min)',
+                'Crew Utilization',
+                'Neighborhood Disparity',
+                'Priority Adherence'
+            ],
+            baseline_type: [
+                baseline_metrics.total_requests,
+                baseline_metrics.completed_requests,
+                f"{baseline_metrics.completion_rate:.2%}",
+                f"{baseline_metrics.avg_wait_time:.1f}",
+                f"{baseline_metrics.median_wait_time:.1f}",
+                f"{baseline_metrics.p95_wait_time:.1f}",
+                f"{baseline_metrics.total_travel_time:.1f}",
+                f"{baseline_metrics.avg_travel_per_request:.1f}",
+                f"{baseline_metrics.crew_utilization:.2%}",
+                f"{baseline_metrics.neighborhood_disparity:.2f}",
+                f"{baseline_metrics.priority_adherence:.2%}"
+            ],
+            'OR-Tools AI': [
+                ai_metrics.total_requests,
+                ai_metrics.completed_requests,
+                f"{ai_metrics.completion_rate:.2%}",
+                f"{ai_metrics.avg_wait_time:.1f}",
+                f"{ai_metrics.median_wait_time:.1f}",
+                f"{ai_metrics.p95_wait_time:.1f}",
+                f"{ai_metrics.total_travel_time:.1f}",
+                f"{ai_metrics.avg_travel_per_request:.1f}",
+                f"{ai_metrics.crew_utilization:.2%}",
+                f"{ai_metrics.neighborhood_disparity:.2f}",
+                f"{ai_metrics.priority_adherence:.2%}"
+            ]
+        })
+        st.dataframe(summary_df, use_container_width=True)
+
+    else:
+        st.info("👈 Configure simulation parameters in the sidebar and click 'Run Simulation' to begin")
+
+
+if __name__ == "__main__":
+    main()
