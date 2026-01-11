@@ -3,6 +3,7 @@
 import numpy as np
 import networkx as nx
 from typing import Tuple, Optional
+import ast
 
 
 def haversine_distance(
@@ -105,9 +106,16 @@ def _find_nearest_node(
     nearest_node = None
 
     for node in graph.nodes():
-        dist = haversine_distance(point, node)
+        # Handle node as either tuple or string
+        if isinstance(node, str):
+            # Parse string representation like "(lat, lon)" using ast.literal_eval
+            node_coords = ast.literal_eval(node)
+        else:
+            node_coords = node
+
+        dist = haversine_distance(point, node_coords)
         if dist < min_dist:
             min_dist = dist
-            nearest_node = node
+            nearest_node = node_coords
 
     return nearest_node
