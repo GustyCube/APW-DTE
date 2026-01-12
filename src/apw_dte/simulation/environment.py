@@ -241,19 +241,14 @@ class SimulationEnvironment:
             Dictionary of performance metrics
         """
         completed = [s for s in self.request_states.values() if s.is_completed]
-
-        if not completed:
-            return {
-                'total_completed': 0,
-                'avg_wait_time': 0.0,
-                'avg_completion_time': 0.0,
-                'total_travel_distance': 0.0
-            }
+        pending = [s for s in self.request_states.values() if s.is_pending]
+        in_progress = [s for s in self.request_states.values() if s.is_in_progress]
 
         wait_times = [s.wait_time_minutes for s in completed if s.wait_time_minutes is not None]
         completion_times = [
             (s.completed_at - s.request.time_reported).total_seconds() / 60
             for s in completed
+            if s.completed_at is not None
         ]
 
         total_travel = sum(crew.total_travel_time for crew in self.crew_states.values())
@@ -261,8 +256,8 @@ class SimulationEnvironment:
 
         return {
             'total_completed': len(completed),
-            'total_pending': len([s for s in self.request_states.values() if s.is_pending]),
-            'total_in_progress': len([s for s in self.request_states.values() if s.is_in_progress]),
+            'total_pending': len(pending),
+            'total_in_progress': len(in_progress),
             'avg_wait_time': np.mean(wait_times) if wait_times else 0.0,
             'median_wait_time': np.median(wait_times) if wait_times else 0.0,
             'avg_completion_time': np.mean(completion_times) if completion_times else 0.0,
