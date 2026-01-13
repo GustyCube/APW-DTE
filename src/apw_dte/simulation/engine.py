@@ -30,7 +30,8 @@ class SimulationEngine:
         road_network=None,
         reoptimize_interval_minutes: int = 30,
         time_step_minutes: int = 1,
-        ml_models: Optional[Dict] = None
+        ml_models: Optional[Dict] = None,
+        verbose: bool = True
     ):
         """
         Initialize simulation engine.
@@ -44,6 +45,7 @@ class SimulationEngine:
             reoptimize_interval_minutes: How often to re-optimize assignments
             time_step_minutes: Time step for simulation advancement
             ml_models: Optional dict with 'priority_scorer' and 'duration_estimator'
+            verbose: Whether to print progress updates
         """
         self.dispatcher = dispatcher
         self.crews = crews
@@ -53,6 +55,7 @@ class SimulationEngine:
         self.reoptimize_interval_minutes = reoptimize_interval_minutes
         self.time_step_minutes = time_step_minutes
         self.ml_models = ml_models or {}
+        self.verbose = verbose
 
         self.environment = SimulationEnvironment(
             crews=crews,
@@ -80,9 +83,10 @@ class SimulationEngine:
         Returns:
             Final performance metrics
         """
-        print(f"Starting simulation: {self.start_time} to {self.end_time}")
-        print(f"Total requests to simulate: {len(self.all_requests)}")
-        print(f"Reoptimization interval: {self.reoptimize_interval_minutes} minutes")
+        if self.verbose:
+            print(f"Starting simulation: {self.start_time} to {self.end_time}")
+            print(f"Total requests to simulate: {len(self.all_requests)}")
+            print(f"Reoptimization interval: {self.reoptimize_interval_minutes} minutes")
 
         request_idx = 0
 
@@ -108,16 +112,18 @@ class SimulationEngine:
             self.environment.step(self.time_step_minutes)
 
             # Progress reporting
-            if self.environment.current_time.minute == 0 and self.environment.current_time.second == 0:
+            if self.verbose and self.environment.current_time.minute == 0 and self.environment.current_time.second == 0:
                 metrics = self.environment.get_metrics()
                 print(f"  [{self.environment.current_time.strftime('%Y-%m-%d %H:%M')}] "
                       f"Completed: {metrics['total_completed']}, "
                       f"Pending: {metrics['total_pending']}, "
                       f"In Progress: {metrics['total_in_progress']}")
 
-        print(f"\nSimulation complete!")
+        if self.verbose:
+            print(f"\nSimulation complete!")
         final_metrics = calculate_metrics(self.environment)
-        print(f"Total completed: {final_metrics.completed_requests}/{final_metrics.total_requests}")
+        if self.verbose:
+            print(f"Total completed: {final_metrics.completed_requests}/{final_metrics.total_requests}")
 
         return final_metrics
 
@@ -225,7 +231,8 @@ def run_comparative_simulation(
     start_time: datetime,
     end_time: datetime,
     road_network=None,
-    ml_models: Optional[Dict] = None
+    ml_models: Optional[Dict] = None,
+    verbose: bool = True
 ) -> Dict[str, DispatchMetrics]:
     """
     Run both baseline and AI dispatcher simulations for comparison.
@@ -239,13 +246,15 @@ def run_comparative_simulation(
         end_time: Simulation end time
         road_network: Optional road network
         ml_models: Optional ML models dict
+        verbose: Whether to print progress updates
 
     Returns:
         Dict with 'baseline' and 'ai' metrics
     """
-    print("\n" + "=" * 80)
-    print("BASELINE DISPATCHER")
-    print("=" * 80)
+    if verbose:
+        print("\n" + "=" * 80)
+        print("BASELINE DISPATCHER")
+        print("=" * 80)
 
     baseline_engine = SimulationEngine(
         dispatcher=dispatcher_baseline,
@@ -253,14 +262,16 @@ def run_comparative_simulation(
         start_time=start_time,
         end_time=end_time,
         road_network=road_network,
-        ml_models=None  # Baseline doesn't use ML
+        ml_models=None,  # Baseline doesn't use ML
+        verbose=verbose
     )
     baseline_engine.load_requests(requests)
     baseline_metrics = baseline_engine.run()
 
-    print("\n" + "=" * 80)
-    print("AI OPTIMIZER")
-    print("=" * 80)
+    if verbose:
+        print("\n" + "=" * 80)
+        print("AI OPTIMIZER")
+        print("=" * 80)
 
     ai_engine = SimulationEngine(
         dispatcher=dispatcher_ai,
@@ -268,7 +279,8 @@ def run_comparative_simulation(
         start_time=start_time,
         end_time=end_time,
         road_network=road_network,
-        ml_models=ml_models
+        ml_models=ml_models,
+        verbose=verbose
     )
     ai_engine.load_requests(requests)
     ai_metrics = ai_engine.run()

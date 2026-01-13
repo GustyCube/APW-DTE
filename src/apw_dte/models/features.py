@@ -76,6 +76,11 @@ class FeatureEngineer:
         features_df = self._add_weather_features(features_df)
         features_df = self._add_interaction_features(features_df)
 
+        # Ensure all trained features exist (fill missing with 0)
+        for feature_name in self.feature_names:
+            if feature_name not in features_df.columns:
+                features_df[feature_name] = 0
+
         return features_df
 
     def _add_time_features(self, df: pd.DataFrame) -> pd.DataFrame:

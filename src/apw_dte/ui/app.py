@@ -142,18 +142,30 @@ def main():
             search_time_limit=30
         )
 
-        # Run simulation
-        with st.spinner("Running comparative simulation..."):
-            results = run_comparative_simulation(
-                dispatcher_baseline=baseline,
-                dispatcher_ai=ai_dispatcher,
-                requests=sim_requests,
-                crews=crews,
-                start_time=start_time,
-                end_time=end_time,
-                road_network=road_network,
-                ml_models=ml_models
-            )
+        # Run simulation with progress tracking
+        progress_bar = st.progress(0, text="Running baseline simulation...")
+        status_text = st.empty()
+
+        # Update progress callback
+        def update_progress(phase, current_time, total_time):
+            if total_time > 0:
+                progress = min(current_time / total_time, 1.0)
+                progress_bar.progress(progress, text=f"{phase}: {int(progress * 100)}%")
+
+        results = run_comparative_simulation(
+            dispatcher_baseline=baseline,
+            dispatcher_ai=ai_dispatcher,
+            requests=sim_requests,
+            crews=crews,
+            start_time=start_time,
+            end_time=end_time,
+            road_network=road_network,
+            ml_models=ml_models,
+            verbose=False  # Suppress console output in UI
+        )
+
+        progress_bar.progress(1.0, text="Simulation complete!")
+        status_text.success("Simulation finished successfully!")
 
         # Store results in session state
         st.session_state['results'] = results
