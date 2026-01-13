@@ -142,30 +142,87 @@ def main():
             search_time_limit=30
         )
 
-        # Run simulation with progress tracking
+        # Run simulation with progress tracking and logs
         progress_bar = st.progress(0, text="Running baseline simulation...")
         status_text = st.empty()
+        log_container = st.expander("Simulation Logs", expanded=True)
+        log_placeholder = log_container.empty()
 
-        # Update progress callback
-        def update_progress(phase, current_time, total_time):
-            if total_time > 0:
-                progress = min(current_time / total_time, 1.0)
-                progress_bar.progress(progress, text=f"{phase}: {int(progress * 100)}%")
+        # Shared log buffer
+        log_lines = []
 
-        results = run_comparative_simulation(
-            dispatcher_baseline=baseline,
-            dispatcher_ai=ai_dispatcher,
-            requests=sim_requests,
+        def add_log(message):
+            log_lines.append(message)
+            # Keep last 50 lines
+            if len(log_lines) > 50:
+                log_lines.pop(0)
+            log_placeholder.code("\n".join(log_lines), language="text")
+
+        # Run baseline
+        add_log("="*60)
+        add_log("BASELINE DISPATCHER")
+        add_log("="*60)
+        progress_bar.progress(0.0, text="Running baseline simulation...")
+
+        from apw_dte.simulation.engine import SimulationEngine
+        baseline_engine = SimulationEngine(
+            dispatcher=baseline,
+            crews=crews,
+            start_time=start_time,
+            end_time=end_time,
+            road_network=road_network,
+            ml_models=None,
+            verbose=False
+        )
+        baseline_engine.load_requests(sim_requests)
+
+        add_log(f"Starting baseline: {start_time} to {end_time}")
+        add_log(f"Total requests: {len(sim_requests)}")
+
+        # Run with periodic updates
+        import time
+        baseline_start = time.time()
+        baseline_metrics = baseline_engine.run()
+        baseline_time = time.time() - baseline_start
+
+        add_log(f"Baseline complete: {baseline_metrics.completed_requests}/{baseline_metrics.total_requests} in {baseline_time:.1f}s")
+
+        # Run AI
+        add_log("")
+        add_log("="*60)
+        add_log("AI OPTIMIZER")
+        add_log("="*60)
+        progress_bar.progress(0.5, text="Running AI optimizer...")
+
+        ai_engine = SimulationEngine(
+            dispatcher=ai_dispatcher,
             crews=crews,
             start_time=start_time,
             end_time=end_time,
             road_network=road_network,
             ml_models=ml_models,
-            verbose=False  # Suppress console output in UI
+            verbose=False
         )
+        ai_engine.load_requests(sim_requests)
+
+        add_log(f"Starting AI optimizer: {start_time} to {end_time}")
+
+        ai_start = time.time()
+        ai_metrics = ai_engine.run()
+        ai_time = time.time() - ai_start
+
+        add_log(f"AI complete: {ai_metrics.completed_requests}/{ai_metrics.total_requests} in {ai_time:.1f}s")
+        add_log("")
+        add_log(f"Performance: Baseline {baseline_metrics.avg_wait_time:.1f}min avg wait, AI {ai_metrics.avg_wait_time:.1f}min avg wait")
+        add_log(f"Improvement: {((baseline_metrics.avg_wait_time - ai_metrics.avg_wait_time) / baseline_metrics.avg_wait_time * 100):.1f}% reduction in wait time")
+
+        results = {
+            'baseline': baseline_metrics,
+            'ai': ai_metrics
+        }
 
         progress_bar.progress(1.0, text="Simulation complete!")
-        status_text.success("Simulation finished successfully!")
+        status_text.success(f"Simulation finished! Total time: {baseline_time + ai_time:.1f}s")
 
         # Store results in session state
         st.session_state['results'] = results
