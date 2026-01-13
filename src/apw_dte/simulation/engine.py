@@ -201,6 +201,11 @@ class SimulationEngine:
         features = feature_eng.transform(df)
         feature_names = feature_eng.get_feature_names()
 
+        # Ensure all required features exist
+        for feature in feature_names:
+            if feature not in features.columns:
+                features[feature] = 0  # Fill missing features with 0
+
         # Predict
         duration_model = self.ml_models['duration_estimator']
         predictions = duration_model.predict(features[feature_names])
