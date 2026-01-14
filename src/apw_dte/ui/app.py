@@ -139,7 +139,8 @@ def main():
         ai_dispatcher = ORToolsDispatcher(
             road_network=road_network,
             priority_weight=10.0,
-            search_time_limit=10  # Reduced from 30 to speed up optimization
+            search_time_limit=3,  # Aggressive time limit for UI responsiveness
+            max_requests_per_optimization=50  # Only solve for top 50 priority requests at a time
         )
 
         # Run simulation with progress tracking and logs

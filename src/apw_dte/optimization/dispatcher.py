@@ -27,7 +27,8 @@ class ORToolsDispatcher:
         self,
         road_network: Optional[nx.Graph] = None,
         priority_weight: float = 10.0,
-        search_time_limit: int = 30
+        search_time_limit: int = 30,
+        max_requests_per_optimization: int = 100
     ):
         """
         Initialize OR-Tools dispatcher.
@@ -36,10 +37,12 @@ class ORToolsDispatcher:
             road_network: Road network for travel time calculation
             priority_weight: Weight for priority in objective
             search_time_limit: Time limit for solver in seconds
+            max_requests_per_optimization: Max requests to consider per optimization call
         """
         self.road_network = road_network
         self.priority_weight = priority_weight
         self.search_time_limit = search_time_limit
+        self.max_requests_per_optimization = max_requests_per_optimization
 
     def optimize(
         self,
@@ -62,6 +65,15 @@ class ORToolsDispatcher:
         """
         if not requests or not crews:
             return {crew.crew_id: [] for crew in crews}
+
+        # Limit number of requests to avoid exponential complexity
+        # Prioritize by escalation rate and age
+        if len(requests) > self.max_requests_per_optimization:
+            sorted_requests = sorted(
+                requests,
+                key=lambda r: (-r.historical_escalation_rate, r.time_reported)
+            )
+            requests = sorted_requests[:self.max_requests_per_optimization]
 
         # Build distance/time matrix
         locations, request_map = self._build_location_list(requests, crews)
