@@ -139,7 +139,7 @@ def main():
         ai_dispatcher = ORToolsDispatcher(
             road_network=road_network,
             priority_weight=10.0,
-            search_time_limit=30
+            search_time_limit=10  # Reduced from 30 to speed up optimization
         )
 
         # Run simulation with progress tracking and logs
@@ -172,7 +172,9 @@ def main():
             end_time=end_time,
             road_network=road_network,
             ml_models=None,
-            verbose=False
+            verbose=False,
+            reoptimize_interval_minutes=60,  # Re-optimize every hour instead of 30 min
+            time_step_minutes=5  # Larger time steps for faster simulation
         )
         baseline_engine.load_requests(sim_requests)
 
@@ -201,7 +203,9 @@ def main():
             end_time=end_time,
             road_network=road_network,
             ml_models=ml_models,
-            verbose=False
+            verbose=False,
+            reoptimize_interval_minutes=60,  # Re-optimize every hour instead of 30 min
+            time_step_minutes=5  # Larger time steps for faster simulation
         )
         ai_engine.load_requests(sim_requests)
 
