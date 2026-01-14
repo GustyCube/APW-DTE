@@ -180,10 +180,10 @@ def main():
         add_log(f"Total requests: {len(sim_requests)}")
 
         # Run with periodic updates
-        import time
-        baseline_start = time.time()
+        import time as time_module
+        baseline_start = time_module.time()
         baseline_metrics = baseline_engine.run()
-        baseline_time = time.time() - baseline_start
+        baseline_time = time_module.time() - baseline_start
 
         add_log(f"Baseline complete: {baseline_metrics.completed_requests}/{baseline_metrics.total_requests} in {baseline_time:.1f}s")
 
@@ -207,9 +207,9 @@ def main():
 
         add_log(f"Starting AI optimizer: {start_time} to {end_time}")
 
-        ai_start = time.time()
+        ai_start = time_module.time()
         ai_metrics = ai_engine.run()
-        ai_time = time.time() - ai_start
+        ai_time = time_module.time() - ai_start
 
         add_log(f"AI complete: {ai_metrics.completed_requests}/{ai_metrics.total_requests} in {ai_time:.1f}s")
         add_log("")
