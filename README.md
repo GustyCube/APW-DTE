@@ -1,5 +1,7 @@
 # APW-DTE: Adaptive Public Works Dispatch & Triage Engine
 
+> **Presidential AI Challenge Submission**
+
 A machine learning-powered optimization system for intelligent routing and prioritization of public works service requests. This system combines predictive modeling with constraint-based optimization to improve response times, resource utilization, and service equity.
 
 ## Overview
