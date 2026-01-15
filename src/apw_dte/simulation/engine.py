@@ -114,8 +114,8 @@ class SimulationEngine:
             # Advance simulation
             self.environment.step(self.time_step_minutes)
 
-            # Progress reporting (every hour)
-            if self.environment.current_time.minute == 0 and self.environment.current_time.second == 0:
+            # Progress reporting (every 30 minutes simulated time)
+            if self.environment.current_time.minute in [0, 30] and self.environment.current_time.second == 0:
                 metrics = self.environment.get_metrics()
                 msg = (f"  [{self.environment.current_time.strftime('%Y-%m-%d %H:%M')}] "
                        f"Completed: {metrics['total_completed']}, "
