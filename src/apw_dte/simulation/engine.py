@@ -31,7 +31,8 @@ class SimulationEngine:
         reoptimize_interval_minutes: int = 30,
         time_step_minutes: int = 1,
         ml_models: Optional[Dict] = None,
-        verbose: bool = True
+        verbose: bool = True,
+        progress_callback=None
     ):
         """
         Initialize simulation engine.
@@ -46,6 +47,7 @@ class SimulationEngine:
             time_step_minutes: Time step for simulation advancement
             ml_models: Optional dict with 'priority_scorer' and 'duration_estimator'
             verbose: Whether to print progress updates
+            progress_callback: Optional callback(msg) for progress updates
         """
         self.dispatcher = dispatcher
         self.crews = crews
@@ -56,6 +58,7 @@ class SimulationEngine:
         self.time_step_minutes = time_step_minutes
         self.ml_models = ml_models or {}
         self.verbose = verbose
+        self.progress_callback = progress_callback
 
         self.environment = SimulationEnvironment(
             crews=crews,
@@ -114,11 +117,14 @@ class SimulationEngine:
             # Progress reporting (every hour)
             if self.environment.current_time.minute == 0 and self.environment.current_time.second == 0:
                 metrics = self.environment.get_metrics()
+                msg = (f"  [{self.environment.current_time.strftime('%Y-%m-%d %H:%M')}] "
+                       f"Completed: {metrics['total_completed']}, "
+                       f"Pending: {metrics['total_pending']}, "
+                       f"In Progress: {metrics['total_in_progress']}")
                 if self.verbose:
-                    print(f"  [{self.environment.current_time.strftime('%Y-%m-%d %H:%M')}] "
-                          f"Completed: {metrics['total_completed']}, "
-                          f"Pending: {metrics['total_pending']}, "
-                          f"In Progress: {metrics['total_in_progress']}")
+                    print(msg)
+                if self.progress_callback:
+                    self.progress_callback(msg)
 
         if self.verbose:
             print(f"\nSimulation complete!")

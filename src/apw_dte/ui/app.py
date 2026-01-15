@@ -206,7 +206,8 @@ def main():
             ml_models=ml_models,
             verbose=False,
             reoptimize_interval_minutes=60,  # Re-optimize every hour instead of 30 min
-            time_step_minutes=5  # Larger time steps for faster simulation
+            time_step_minutes=5,  # Larger time steps for faster simulation
+            progress_callback=add_log  # Live progress updates
         )
         ai_engine.load_requests(sim_requests)
 
