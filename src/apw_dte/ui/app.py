@@ -7,6 +7,9 @@ import joblib
 from pathlib import Path
 from datetime import datetime, time, timedelta
 import sys
+import plotly.express as px
+import plotly.graph_objects as go
+import numpy as np
 
 # Add src to path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
@@ -106,12 +109,12 @@ def main():
         max_value=max_date
     )
 
-    num_days = st.sidebar.slider("Number of Days to Simulate", 1, 7, 3)
+    num_days = st.sidebar.slider("Number of Days to Simulate", 1, 7, 1)
 
     # Dispatcher selection
     baseline_type = st.sidebar.selectbox(
         "Baseline Dispatcher",
-        ["FIFO", "Priority-Based", "Nearest-Neighbor"]
+        ["Nearest-Neighbor", "FIFO", "Priority-Based"]
     )
 
     # Run simulation button
@@ -138,9 +141,9 @@ def main():
 
         ai_dispatcher = ORToolsDispatcher(
             road_network=road_network,
-            priority_weight=10.0,
-            search_time_limit=3,  # Aggressive time limit for UI responsiveness
-            max_requests_per_optimization=50  # Only solve for top 50 priority requests at a time
+            priority_weight=15.0,  # Higher priority weight for better differentiation
+            search_time_limit=5,  # Balance between speed and solution quality
+            max_requests_per_optimization=75  # Solve more requests for better optimization
         )
 
         # Run simulation with progress tracking and logs
@@ -313,23 +316,45 @@ def main():
 
         # Distribution plots
         st.subheader("📊 Wait Time Distributions")
-        col1, col2 = st.columns(2)
 
-        with col1:
-            st.write(f"**{baseline_type} Baseline**")
-            if baseline_metrics.wait_times:
-                df_baseline = pd.DataFrame({
-                    'Wait Time (min)': baseline_metrics.wait_times
-                })
-                st.bar_chart(df_baseline['Wait Time (min)'].value_counts().sort_index())
+        if baseline_metrics.wait_times and ai_metrics.wait_times:
+            # Create histogram data
+            fig = go.Figure()
 
-        with col2:
-            st.write("**OR-Tools AI Optimizer**")
-            if ai_metrics.wait_times:
-                df_ai = pd.DataFrame({
-                    'Wait Time (min)': ai_metrics.wait_times
-                })
-                st.bar_chart(df_ai['Wait Time (min)'].value_counts().sort_index())
+            # Baseline histogram
+            fig.add_trace(go.Histogram(
+                x=baseline_metrics.wait_times,
+                name=f'{baseline_type} Baseline',
+                opacity=0.7,
+                nbinsx=30,
+                marker_color='#FF6B6B'
+            ))
+
+            # AI histogram
+            fig.add_trace(go.Histogram(
+                x=ai_metrics.wait_times,
+                name='OR-Tools AI Optimizer',
+                opacity=0.7,
+                nbinsx=30,
+                marker_color='#4ECDC4'
+            ))
+
+            # Update layout
+            fig.update_layout(
+                barmode='overlay',
+                xaxis_title='Wait Time (minutes)',
+                yaxis_title='Number of Requests',
+                title='Wait Time Distribution Comparison',
+                legend=dict(
+                    yanchor="top",
+                    y=0.99,
+                    xanchor="right",
+                    x=0.99
+                ),
+                height=400
+            )
+
+            st.plotly_chart(fig, use_container_width=True)
 
         # Summary stats table
         st.subheader("📋 Summary Statistics")
